@@ -220,8 +220,10 @@ class InteractionHandler {
         if (tgt) {
             const a = this.tiler.windows.indexOf(grabbed);
             const b = this.tiler.windows.indexOf(tgt);
-            [this.tiler.windows[a], this.tiler.windows[b]] =
-                [this.tiler.windows[b], this.tiler.windows[a]];
+            // [patch] só troca se as duas janelas ainda estão na lista
+            if (a > -1 && b > -1)
+                [this.tiler.windows[a], this.tiler.windows[b]] =
+                    [this.tiler.windows[b], this.tiler.windows[a]];
         }
         this.tiler.queueTile();
         this.tiler.grabbedWindow = null;
@@ -479,9 +481,15 @@ class Tiler {
             GLib.PRIORITY_DEFAULT,
             this._tilingDelay,
             () => {
-                this._tileWindows();
-                this._tileInProgress = false;
-                this._tileTimeoutId = null;
+                // [patch] libera a trava mesmo se der erro
+                try {
+                    this._tileWindows();
+                } catch (e) {
+                    logError(e, 'Simple Tiling: _tileWindows');
+                } finally {
+                    this._tileInProgress = false;
+                    this._tileTimeoutId = null;
+                }
                 return GLib.SOURCE_REMOVE;
             }
         );
@@ -543,6 +551,8 @@ class Tiler {
     }
 
     _tileWindows() {
+        // [patch] remove entradas inválidas que tenham entrado na lista
+        this.windows = this.windows.filter((win) => win);
         const windowsToTile = this.windows.filter((win) => !win.minimized);
         if (windowsToTile.length === 0) return;
 
